@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "./todo.module.css";
 
 type Todo = {
@@ -32,37 +32,52 @@ export function TodoApp() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
-      const savedTodos = localStorage.getItem(STORAGE_KEY);
-      if (savedTodos) {
-        const parsedTodos: unknown = JSON.parse(savedTodos);
-        if (Array.isArray(parsedTodos)) {
-          setTodos(parsedTodos.filter(isTodo));
+    const timer = window.setTimeout(() => {
+      try {
+        const savedTodos = localStorage.getItem(STORAGE_KEY);
+        if (savedTodos) {
+          const parsedTodos: unknown = JSON.parse(savedTodos);
+          if (Array.isArray(parsedTodos) && parsedTodos.every(isTodo)) {
+            setTodos(parsedTodos);
+          }
         }
+      } catch {
+        // Ignore unavailable or invalid saved data and start with an empty list.
+      } finally {
+        setHydrated(true);
       }
-    } catch {
-      // Ignore unavailable or invalid saved data and start with an empty list.
-    } finally {
-      setHydrated(true);
-    }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     if (hydrated) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+      } catch {
+        // The app remains usable when browser storage is unavailable.
+      }
     }
   }, [todos, hydrated]);
 
-  const filteredTodos = useMemo(() => {
-    if (filter === "active") return todos.filter((todo) => !todo.completed);
-    if (filter === "completed") return todos.filter((todo) => todo.completed);
-    return todos;
+  const { activeCount, completedCount, filteredTodos } = useMemo(() => {
+    const activeTodos = todos.filter((todo) => !todo.completed);
+    const completedTodos = todos.filter((todo) => todo.completed);
+
+    return {
+      activeCount: activeTodos.length,
+      completedCount: completedTodos.length,
+      filteredTodos:
+        filter === "active"
+          ? activeTodos
+          : filter === "completed"
+            ? completedTodos
+            : todos,
+    };
   }, [todos, filter]);
 
-  const activeCount = todos.filter((todo) => !todo.completed).length;
-  const completedCount = todos.length - activeCount;
-
-  function addTodo(event: FormEvent<HTMLFormElement>) {
+  const addTodo = useCallback((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedText = text.trim();
     if (!trimmedText) return;
@@ -70,30 +85,30 @@ export function TodoApp() {
     setTodos((currentTodos) => [
       ...currentTodos,
       {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        id: crypto.randomUUID(),
         text: trimmedText,
         completed: false,
       },
     ]);
     setText("");
     inputRef.current?.focus();
-  }
+  }, [text]);
 
-  function toggleTodo(id: string) {
+  const toggleTodo = useCallback((id: string) => {
     setTodos((currentTodos) =>
       currentTodos.map((todo) =>
         todo.id === id ? { ...todo, completed: !todo.completed } : todo,
       ),
     );
-  }
+  }, []);
 
-  function deleteTodo(id: string) {
+  const deleteTodo = useCallback((id: string) => {
     setTodos((currentTodos) => currentTodos.filter((todo) => todo.id !== id));
-  }
+  }, []);
 
-  function clearCompleted() {
+  const clearCompleted = useCallback(() => {
     setTodos((currentTodos) => currentTodos.filter((todo) => !todo.completed));
-  }
+  }, []);
 
   return (
     <main className={styles.page}>

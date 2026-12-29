@@ -68,6 +68,11 @@
   text-transform: uppercase;
 }
 
+.page button,
+.page input {
+  font-family: inherit;
+}
+
 .form {
   display: flex;
   gap: 10px;
